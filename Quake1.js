@@ -2330,6 +2330,9 @@ Cmd.ForwardToServer = function () {
 // COM.js
 var COM = {}
 
+// files written by the game, kept in memory instead of localStorage
+var storage = {}
+
 COM.argv = []
 
 COM.standard_quake = true
@@ -2535,36 +2538,16 @@ COM.WriteFile = function (filename, data, len) {
   for (i = 0; i < len; ++i) {
     dest[i] = String.fromCharCode(data[i])
   }
-  try {
-    localStorage.setItem(
-      "Quake." +
-        COM.searchpaths[COM.searchpaths.length - 1].filename +
-        "/" +
-        filename,
-      dest.join("")
-    )
-  } catch (err) {
-    Sys.Print("COM.WriteFile: failed on " + filename + "\n")
-    return
-  }
+  storage[COM.searchpaths[COM.searchpaths.length - 1].filename + "/" + filename] =
+    dest.join("")
   Sys.Print("COM.WriteFile: " + filename + "\n")
   return true
 }
 
 COM.WriteTextFile = function (filename, data) {
   filename = filename.toLowerCase()
-  try {
-    localStorage.setItem(
-      "Quake." +
-        COM.searchpaths[COM.searchpaths.length - 1].filename +
-        "/" +
-        filename,
-      data
-    )
-  } catch (err) {
-    Sys.Print("COM.WriteTextFile: failed on " + filename + "\n")
-    return
-  }
+  storage[COM.searchpaths[COM.searchpaths.length - 1].filename + "/" + filename] =
+    data
   Sys.Print("COM.WriteTextFile: " + filename + "\n")
   return true
 }
@@ -2585,7 +2568,7 @@ COM.LoadFile = function (filename) {
   for (i = COM.searchpaths.length - 1; i >= 0; --i) {
     search = COM.searchpaths[i]
     netpath = search.filename + "/" + filename
-    data = localStorage.getItem("Quake." + netpath)
+    data = storage[netpath]
     if (data != null) {
       Sys.Print("FindFile: " + netpath + "\n")
       Draw.EndDisc()
@@ -6749,7 +6732,7 @@ M.ScanSaves = function () {
   var searchpaths = COM.searchpaths
   var i
   var j
-  var search = "Quake." + COM.gamedir[0].filename + "/s"
+  var search = COM.gamedir[0].filename + "/s"
   var f
   var version
   var name
@@ -6757,7 +6740,7 @@ M.ScanSaves = function () {
   var c
   COM.searchpaths = COM.gamedir
   for (i = 0; i < M.max_savegames; ++i) {
-    f = localStorage.getItem(search + i + ".sav")
+    f = storage[search + i + ".sav"]
     if (f != null) {
       M.removable[i] = true
     } else {
@@ -6872,9 +6855,7 @@ M.Load_Key = function (k) {
       if (confirm("Delete selected game?") !== true) {
         return
       }
-      localStorage.removeItem(
-        "Quake." + COM.gamedir[0].filename + "/s" + M.load_cursor + ".sav"
-      )
+      delete storage[COM.gamedir[0].filename + "/s" + M.load_cursor + ".sav"]
       M.ScanSaves()
   }
 }
@@ -6913,9 +6894,7 @@ M.Save_Key = function (k) {
       if (confirm("Delete selected game?") !== true) {
         return
       }
-      localStorage.removeItem(
-        "Quake." + COM.gamedir[0].filename + "/s" + M.load_cursor + ".sav"
-      )
+      delete storage[COM.gamedir[0].filename + "/s" + M.load_cursor + ".sav"]
       M.ScanSaves()
   }
 }
