@@ -19917,6 +19917,36 @@ Sys.Init = function (pakfile) {
   }
 
   Sys.frame = requestAnimationFrame(Sys.MainLoop)
+
+  // the game is frozen while the window has no focus
+  window.addEventListener("blur", function () {
+    if (Sys.frozen === true || Host.isdown === true) {
+      return
+    }
+    Sys.frozen = true
+    Sys.frozentime = Date.now() * 0.001
+    cancelAnimationFrame(Sys.frame)
+    Sys.frozenaudio = S.context != null && S.context.state === "running"
+    if (Sys.frozenaudio === true) {
+      S.context.suspend()
+    }
+    CDAudio.Pause()
+  })
+
+  // and it continues where it stopped when the window gets the focus back
+  window.addEventListener("focus", function () {
+    if (Sys.frozen !== true || Host.isdown === true) {
+      return
+    }
+    Sys.frozen = false
+    // the time spent frozen is skipped, so the game does not jump ahead
+    Sys.oldtime = Sys.oldtime + (Date.now() * 0.001 - Sys.frozentime)
+    if (Sys.frozenaudio === true) {
+      S.context.resume()
+    }
+    CDAudio.Resume()
+    Sys.frame = requestAnimationFrame(Sys.MainLoop)
+  })
 }
 
 Sys.oncontextmenu = function (e) {
