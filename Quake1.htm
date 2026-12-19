@@ -318,24 +318,19 @@
           var name = COM.DefaultExtension("s0", ".sav")
           var rawReading = COM.LoadTextFile(name)
           if (rawReading.length > 100) {
-            saveString(rawReading, "s0.sav")
+            var link = document.createElement("a")
+            link.style.display = "none"
+            document.body.appendChild(link)
+            link.href = URL.createObjectURL(
+              new Blob([rawReading], { type: "text/plain" })
+            )
+            link.download = "s0.sav"
+            link.click()
+            link.remove()
           }
         } catch (err) {
           //
         }
-      }
-
-      function saveString(text, filename) {
-        save(new Blob([text], { type: "text/plain" }), filename)
-      }
-
-      function save(blob, filename) {
-        var link = document.createElement("a")
-        link.style.display = "none"
-        document.body.appendChild(link)
-        link.href = URL.createObjectURL(blob)
-        link.download = filename || "data.json"
-        link.click()
       }
 
       window.addEventListener("load", function () {
@@ -345,19 +340,16 @@
           gameLoader.style.display = "block"
           gameLoader.tabIndex = 1
 
-          // ctrl/meta + f1 downloads the savegame, it runs before the game
-          // key handler so the game doesn't get the f1 key.
-          window.addEventListener(
-            "keydown",
-            function (event) {
-              if ((event.ctrlKey || event.metaKey) && event.code === "F1") {
-                event.preventDefault()
-                event.stopPropagation()
-                downloadSaveGame()
-              }
-            },
-            true
-          )
+          document.addEventListener("keydown", function (event) {
+            var KEY_CTRL = event.ctrlKey || event.metaKey
+            var KEY_1 = event.code === "Digit1"
+
+            if (KEY_CTRL && KEY_1) {
+              event.preventDefault()
+              event.stopPropagation()
+              downloadSaveGame()
+            }
+          })
 
           gameLoader.addEventListener("click", function () {
             gameLoader.blur()
