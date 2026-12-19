@@ -6472,8 +6472,6 @@ M.state = {
   none: 0,
   main: 1,
   singleplayer: 2,
-  load: 3,
-  save: 4,
   multiplayer: 5,
   options: 6,
   keys: 7,
@@ -6694,66 +6692,77 @@ M.SinglePlayer_Key = function (k) {
 }
 
 // Load/save menu
-M.load_cursor = 0
-M.max_savegames = 12
-M.filenames = []
-M.loadable = []
-M.removable = []
-
-M.ScanSaves = function () {
-  var searchpaths = COM.searchpaths
-  var i
-  var j
-  var search = COM.gamedir[0].filename + "/s"
-  var f
-  var version
-  var name
-  var j
-  var c
-  COM.searchpaths = COM.gamedir
-  for (i = 0; i < M.max_savegames; ++i) {
-    f = storage[search + i + ".sav"]
-    if (f != null) {
-      M.removable[i] = true
-    } else {
-      M.removable[i] = false
-      f = COM.LoadTextFile("s" + i + ".sav")
-      if (f == null) {
-        M.filenames[i] = "--- UNUSED SLOT ---"
-        M.loadable[i] = false
-        continue
-      }
-    }
-    for (version = 0; version < f.length; ++version) {
-      c = f.charCodeAt(version)
-      if (c === 10) {
-        version = version + 1
-        break
-      }
-    }
-    name = []
-    for (j = 0; j <= 39; ++j) {
-      c = f.charCodeAt(version + j)
-      if (c === 13) {
-        break
-      }
-      if (c === 95) {
-        name[j] = " "
-      } else {
-        name[j] = String.fromCharCode(c)
-      }
-    }
-    M.filenames[i] = name.join("")
-    M.loadable[i] = true
-  }
-  COM.searchpaths = searchpaths
-}
-
+// instead of the list of slots, the user picks a .sav file and it is loaded
 M.Menu_Load_f = function () {
-  M.entersound = true
-  M.state.value = M.state.load
-  Key.dest.value = Key.dest.menu
-  M.ScanSaves()
+  try {
+    // drop the input used by the previous call, if the picker was cancelled
+    // it is still hanging around in the DOM.
+    if (M.loadinput != null && M.loadinput.parentNode != null) {
+      M.loadinput.parentNode.removeChild(M.loadinput)
+    }
+    M.loadinput = null
+
+    var input = document.createElement("input")
+    input.type = "file"
+    input.accept = ".sav"
+    input.style.display = "none"
+
+    // the input must stay in the DOM while the native file picker is open.
+    // on ios safari a detached input (and its change listener) can be
+    // garbage collected while the page sits in the background behind the
+    // picker, and then the change event never fires.
+    document.getElementsByTagName("body")[0].appendChild(input)
+    M.loadinput = input
+
+    input.addEventListener("change", function (event) {
+      var file = event.target.files[0]
+      if (!file) {
+        return
+      }
+
+      var reader = new FileReader()
+      reader.addEventListener("load", function (e) {
+        try {
+          var text = e.target.result
+
+          // only quake savegames (version 5 in the first line) are loaded, any
+          // other file would leave the loading plaque on screen for a minute
+          if (parseFloat(text) !== 5) {
+            return
+          }
+
+          // the file is kept as s0.sav and loaded like the slot it came from
+          COM.WriteTextFile("s0.sav", text)
+          S.LocalSound(M.sfx_menu2)
+          M.state.value = M.state.none
+          Key.dest.value = Key.dest.game
+          SCR.BeginLoadingPlaque()
+          Cmd.text = Cmd.text + "load s0\n"
+        } catch (err) {
+          //
+        }
+      })
+
+      // the read itself failed (unreadable file, or an icloud file that
+      // never finished downloading). the load handler never runs, so
+      // release the input here instead of leaving it in the DOM until the
+      // next call.
+      reader.addEventListener("error", function () {
+        if (input.parentNode != null) {
+          input.parentNode.removeChild(input)
+        }
+        if (M.loadinput === input) {
+          M.loadinput = null
+        }
+      })
+
+      reader.readAsText(file)
+    })
+
+    input.click()
+  } catch (err) {
+    //
+  }
 }
 
 M.Menu_Save_f = function () {
@@ -6781,107 +6790,6 @@ M.Menu_Save_f = function () {
     }
   } catch (err) {
     //
-  }
-}
-
-M.Load_Draw = function () {
-  M.DrawPic(160 - (M.p_load.width >> 1), 4, M.p_load)
-  var i
-  for (i = 0; i < M.max_savegames; ++i) {
-    M.Print(16, 32 + (i << 3), M.filenames[i])
-  }
-  M.DrawCharacter(8, 32 + (M.load_cursor << 3), 12 + ((Host.realtime * 4.0) & 1))
-}
-
-M.Save_Draw = function () {
-  M.DrawPic(160 - (M.p_save.width >> 1), 4, M.p_save)
-  var i
-  for (i = 0; i < M.max_savegames; ++i) {
-    M.Print(16, 32 + (i << 3), M.filenames[i])
-  }
-  M.DrawCharacter(8, 32 + (M.load_cursor << 3), 12 + ((Host.realtime * 4.0) & 1))
-}
-
-M.Load_Key = function (k) {
-  switch (k) {
-    case Key.k.escape:
-      M.Menu_SinglePlayer_f()
-      return
-    case Key.k.enter:
-      S.LocalSound(M.sfx_menu2)
-      if (M.loadable[M.load_cursor] !== true) {
-        return
-      }
-      M.state.value = M.state.none
-      Key.dest.value = Key.dest.game
-      SCR.BeginLoadingPlaque()
-      Cmd.text = Cmd.text + ("load s" + M.load_cursor + "\n")
-      return
-    case Key.k.uparrow:
-    case Key.k.leftarrow:
-      S.LocalSound(M.sfx_menu1)
-      M.load_cursor = M.load_cursor - 1
-      if (M.load_cursor < 0) {
-        M.load_cursor = M.max_savegames - 1
-      }
-      return
-    case Key.k.downarrow:
-    case Key.k.rightarrow:
-      S.LocalSound(M.sfx_menu1)
-      M.load_cursor = M.load_cursor + 1
-      if (M.load_cursor >= M.max_savegames) {
-        M.load_cursor = 0
-      }
-      return
-    case Key.k.del:
-      if (M.removable[M.load_cursor] !== true) {
-        return
-      }
-      // eslint-disable-next-line
-      if (confirm("Delete selected game?") !== true) {
-        return
-      }
-      delete storage[COM.gamedir[0].filename + "/s" + M.load_cursor + ".sav"]
-      M.ScanSaves()
-  }
-}
-
-M.Save_Key = function (k) {
-  switch (k) {
-    case Key.k.escape:
-      M.Menu_SinglePlayer_f()
-      return
-    case Key.k.enter:
-      M.state.value = M.state.none
-      Key.dest.value = Key.dest.game
-      Cmd.text = Cmd.text + ("save s" + M.load_cursor + "\n")
-      return
-    case Key.k.uparrow:
-    case Key.k.leftarrow:
-      S.LocalSound(M.sfx_menu1)
-      M.load_cursor = M.load_cursor - 1
-      if (M.load_cursor < 0) {
-        M.load_cursor = M.max_savegames - 1
-      }
-      return
-    case Key.k.downarrow:
-    case Key.k.rightarrow:
-      S.LocalSound(M.sfx_menu1)
-      M.load_cursor = M.load_cursor + 1
-      if (M.load_cursor >= M.max_savegames) {
-        M.load_cursor = 0
-      }
-      return
-    case Key.k.del:
-      if (M.removable[M.load_cursor] !== true) {
-        return
-      }
-      // eslint-disable-next-line
-      if (confirm("Delete selected game?") !== true) {
-        return
-      }
-      delete storage[COM.gamedir[0].filename + "/s" + M.load_cursor + ".sav"]
-      M.ScanSaves()
   }
 }
 
@@ -7569,8 +7477,6 @@ M.Init = function () {
 
   M.ttl_sgl = Draw.CachePic("ttl_sgl")
   M.sp_menu = Draw.CachePic("sp_menu")
-  M.p_load = Draw.CachePic("p_load")
-  M.p_save = Draw.CachePic("p_save")
 
   M.p_multi = Draw.CachePic("p_multi")
   M.bigbox = Draw.CachePic("bigbox")
@@ -7646,12 +7552,6 @@ M.Draw = function () {
     case M.state.singleplayer:
       M.SinglePlayer_Draw()
       break
-    case M.state.load:
-      M.Load_Draw()
-      break
-    case M.state.save:
-      M.Save_Draw()
-      break
     case M.state.multiplayer:
       M.MultiPlayer_Draw()
       break
@@ -7680,12 +7580,6 @@ M.Keydown = function (key) {
       return
     case M.state.singleplayer:
       M.SinglePlayer_Key(key)
-      return
-    case M.state.load:
-      M.Load_Key(key)
-      return
-    case M.state.save:
-      M.Save_Key(key)
       return
     case M.state.multiplayer:
       M.MultiPlayer_Key(key)
