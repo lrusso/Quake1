@@ -34,9 +34,7 @@
       #file-selector:focus{outline:1px solid #fff}
       #file-selector:hover{filter:brightness(110%)}
 
-      #progress{display:none}
-      #mainwindow{position:fixed;left:0;top:0;display:none}
-      #loading{display:none;position:fixed}
+      #game{position:fixed;left:0;top:0;right:0;bottom:0}
 
       .pleasewait{position:fixed;width:64px;height:64px;left:0;right:0;top:0;bottom:0;margin:auto auto;border:0}
       .lds-spinner{color:#fff;display:inline-block;position:relative;width:64px;height:64px}
@@ -58,9 +56,7 @@
     </style>
   </head>
   <body>
-    <span id="progress"></span>
-    <canvas id="mainwindow"></canvas>
-    <img id="loading" alt="Loading">
+    <div id="game"></div>
     <div class="pleasewait">
       <div class="lds-spinner">
         <div></div>
@@ -99,6 +95,7 @@
       </button>
       <input type="file" id="pakfile-input" accept=".pak,application/octet-stream">
     </div>
+    <script src="Quake1.js"></script>
     <script>
       var container = document.getElementById("container")
       var demoLoader = document.getElementById("demo-loader")
@@ -132,76 +129,6 @@
         return null
       }
 
-      function startQuake(pak) {
-        var script = document.createElement("script")
-        script.src = "Quake1.js"
-        script.onload = function () {
-          // the game reads every file from the pak and starts synchronously,
-          // so it is running after this
-          Sys.Init(pak)
-          pleaseWait.style.display = "none"
-
-          // removes the black background color from html and body
-          var rules = document.styleSheets[0].cssRules
-          for (var i = 0; i < rules.length; i++) {
-            if (rules[i].selectorText === "html, body") {
-              rules[i].style.removeProperty("background-color")
-            }
-          }
-        }
-        document.body.appendChild(script)
-      }
-
-      function downloadSaveGame() {
-        try {
-          // saves the current game first, so there is always a s0.sav to download
-          Cmd.ExecuteString("save s0")
-
-          var name = COM.DefaultExtension("s0", ".sav")
-          var rawReading = COM.LoadTextFile(name)
-          if (rawReading.length > 100) {
-            var link = document.createElement("a")
-            link.style.display = "none"
-            document.body.appendChild(link)
-            var url = URL.createObjectURL(
-              new Blob([rawReading], { type: "text/plain" })
-            )
-            link.href = url
-            link.download = "Quake.sav"
-            link.click()
-            link.remove()
-            URL.revokeObjectURL(url)
-          }
-        } catch (err) {
-          //
-        }
-      }
-
-      function loadSaveGame() {
-        try {
-          // the same as "Load game" in the menu, the user picks a .sav file
-          M.Menu_Load_f()
-        } catch (err) {
-          //
-        }
-      }
-
-      // the volume before muting, so the sound comes back at the same level
-      var unmutedVolume = 0.7
-
-      function toggleSound() {
-        try {
-          if (S.volume.value !== 0) {
-            unmutedVolume = S.volume.value
-            Cvar.SetValue("volume", 0)
-          } else {
-            Cvar.SetValue("volume", unmutedVolume)
-          }
-        } catch (err) {
-          //
-        }
-      }
-
       window.addEventListener("load", function () {
         if (window.top === window.self) {
           container.style.display = "block"
@@ -226,7 +153,76 @@
             xhr.responseType = "arraybuffer"
             xhr.addEventListener("readystatechange", function () {
               if (xhr.readyState === 4 && xhr.status === 200) {
-                startQuake(xhr.response)
+                embedQuake({
+                  container: "game",
+                  gameFile: xhr.response,
+                  screenSize: 100,
+                  gamma: 1,
+                  mouseSpeed: 3,
+                  soundEnabled: true,
+                  soundVolume: 0.7,
+                  musicVolume: 1,
+                  alwaysRun: true,
+                  invertMouse: false,
+                  lookspring: false,
+                  lookstrafe: false,
+                  crosshair: false,
+                  playerName: "player",
+                  shirtColor: 0,
+                  pantsColor: 0,
+
+                  // moving, attacking, looking
+                  attack: [],
+                  changeWeapon: "Slash",
+                  jump: "Space",
+                  forward: "KeyW",
+                  back: "KeyS",
+                  turnLeft: [],
+                  turnRight: [],
+                  run: "ShiftLeft",
+                  stepLeft: "KeyA",
+                  stepRight: "KeyD",
+                  sidestep: "AltLeft",
+                  lookUp: ["KeyQ", "PageDown"],
+                  lookDown: ["KeyZ", "Delete"],
+                  centerView: "End",
+                  mouseLook: "Backslash",
+                  keyboardLook: "Insert",
+                  swimUp: [],
+                  swimDown: [],
+
+                  // weapons
+                  weapon1: "Digit1",
+                  weapon2: "Digit2",
+                  weapon3: "Digit3",
+                  weapon4: "Digit4",
+                  weapon5: "Digit5",
+                  weapon6: "Digit6",
+                  weapon7: "Digit7",
+                  weapon8: "Digit8",
+
+                  // menus and game
+                  showScores: "Tab",
+                  chat: "KeyT",
+                  help: "F1",
+                  save: "F2",
+                  load: "F3",
+                  options: "F4",
+                  multiplayer: "F5",
+                  quickSave: "F6",
+                  quickLoad: "F9",
+                  quit: "F10",
+                  zoom: "F11",
+                  screenshot: "F12",
+                  pause: "Pause",
+                  console: "Backquote",
+                  larger: ["Equal", "NumpadAdd"],
+                  smaller: "Minus",
+
+                  cbStarted: function cbStarted() {
+                    pleaseWait.style.display = "none"
+                  },
+                })
               }
             })
 
@@ -264,7 +260,76 @@
             var filereader = new FileReader()
             filereader.addEventListener("load", function () {
               pakFileInput.value = null
-              startQuake(filereader.result)
+              embedQuake({
+                container: "game",
+                gameFile: filereader.result,
+                screenSize: 100,
+                gamma: 1,
+                mouseSpeed: 3,
+                soundEnabled: true,
+                soundVolume: 0.7,
+                musicVolume: 1,
+                alwaysRun: true,
+                invertMouse: false,
+                lookspring: false,
+                lookstrafe: false,
+                crosshair: false,
+                playerName: "player",
+                shirtColor: 0,
+                pantsColor: 0,
+
+                // moving, attacking, looking
+                attack: [],
+                changeWeapon: "Slash",
+                jump: "Space",
+                forward: "KeyW",
+                back: "KeyS",
+                turnLeft: [],
+                turnRight: [],
+                run: "ShiftLeft",
+                stepLeft: "KeyA",
+                stepRight: "KeyD",
+                sidestep: "AltLeft",
+                lookUp: ["KeyQ", "PageDown"],
+                lookDown: ["KeyZ", "Delete"],
+                centerView: "End",
+                mouseLook: "Backslash",
+                keyboardLook: "Insert",
+                swimUp: [],
+                swimDown: [],
+
+                // weapons
+                weapon1: "Digit1",
+                weapon2: "Digit2",
+                weapon3: "Digit3",
+                weapon4: "Digit4",
+                weapon5: "Digit5",
+                weapon6: "Digit6",
+                weapon7: "Digit7",
+                weapon8: "Digit8",
+
+                // menus and game
+                showScores: "Tab",
+                chat: "KeyT",
+                help: "F1",
+                save: "F2",
+                load: "F3",
+                options: "F4",
+                multiplayer: "F5",
+                quickSave: "F6",
+                quickLoad: "F9",
+                quit: "F10",
+                zoom: "F11",
+                screenshot: "F12",
+                pause: "Pause",
+                console: "Backquote",
+                larger: ["Equal", "NumpadAdd"],
+                smaller: "Minus",
+
+                cbStarted: function cbStarted() {
+                  pleaseWait.style.display = "none"
+                },
+              })
             })
 
             filereader.readAsArrayBuffer(event.target.files[0])
@@ -279,19 +344,19 @@
             if (KEY_CTRL && KEY_1) {
               event.preventDefault()
               event.stopPropagation()
-              downloadSaveGame()
+              downloadSavegameQuake()
             }
 
             if (KEY_CTRL && KEY_2) {
               event.preventDefault()
               event.stopPropagation()
-              loadSaveGame()
+              uploadSavegameQuake()
             }
 
             if (KEY_CTRL && KEY_3) {
               event.preventDefault()
               event.stopPropagation()
-              toggleSound()
+              toggleSoundQuake()
             }
           })
         }
