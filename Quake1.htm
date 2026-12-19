@@ -132,23 +132,29 @@
         container.style.display = "none"
         pleaseWait.style.display = "block"
 
-        var script = document.createElement("script")
-        script.src = "Quake1.js"
-        script.onload = function () {
-          // the game starts on the window load event, which already happened,
-          // and it loads the game files synchronously, so it is running after this
-          window.onload()
-          pleaseWait.style.display = "none"
+        // downloads the whole pak file once, the game reads every file from it
+        var xhr = new XMLHttpRequest()
+        xhr.open("GET", "DEMO.pak")
+        xhr.responseType = "arraybuffer"
+        xhr.onload = function () {
+          var script = document.createElement("script")
+          script.src = "Quake1.js"
+          script.onload = function () {
+            // the game starts synchronously, so it is running after this
+            Sys.Init(xhr.response)
+            pleaseWait.style.display = "none"
 
-          // removes the black background color from html and body
-          var rules = document.styleSheets[0].cssRules
-          for (var i = 0; i < rules.length; i++) {
-            if (rules[i].selectorText === "html, body") {
-              rules[i].style.removeProperty("background-color")
+            // removes the black background color from html and body
+            var rules = document.styleSheets[0].cssRules
+            for (var i = 0; i < rules.length; i++) {
+              if (rules[i].selectorText === "html, body") {
+                rules[i].style.removeProperty("background-color")
+              }
             }
           }
+          document.body.appendChild(script)
         }
-        document.body.appendChild(script)
+        xhr.send()
       }
 
       function alertCustom(title, message, accept) {

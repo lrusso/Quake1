@@ -133,33 +133,6 @@ CDAudio.Update = function () {
 
 CDAudio.Init = function () {
   Cmd.AddCommand("cd", CDAudio.CD_f)
-  if (COM.CheckParm("-nocdaudio") != null) {
-    return
-  }
-  var i
-  var j
-  var track
-  var xhr = new XMLHttpRequest()
-  for (i = 1; i <= 99; ++i) {
-    track = "/media/quake" + (i <= 9 ? "0" : "") + i + ".ogg"
-    for (j = COM.searchpaths.length - 1; j >= 0; --j) {
-      xhr.open("HEAD", COM.searchpaths[j].filename + track, false)
-      xhr.send()
-      if (xhr.status >= 200 && xhr.status <= 299) {
-        CDAudio.known[i - 1] = COM.searchpaths[j].filename + track
-        break
-      }
-    }
-    if (j < 0) {
-      break
-    }
-  }
-  if (CDAudio.known.length === 0) {
-    return
-  }
-  CDAudio.initialized = CDAudio.enabled = true
-  CDAudio.Update()
-  Con.Print("CD Audio Initialized\n")
 }
 
 // Chase.js
@@ -2523,9 +2496,7 @@ COM.Path_f = function () {
   for (i = COM.searchpaths.length - 1; i >= 0; --i) {
     s = COM.searchpaths[i]
     for (j = s.pack.length - 1; j >= 0; --j) {
-      Con.Print(
-        s.filename + "Quake1Game" + j + ".pak (" + s.pack[j].length + " files)\n"
-      )
+      Con.Print(s.filename + "DEMO.pak (" + s.pack[j].length + " files)\n")
     }
     Con.Print(s.filename + "\n")
   }
@@ -2554,8 +2525,6 @@ COM.WriteTextFile = function (filename, data) {
 
 COM.LoadFile = function (filename) {
   filename = filename.toLowerCase()
-  var xhr = new XMLHttpRequest()
-  xhr.overrideMimeType("text/plain; charset=x-user-defined")
   var i
   var j
   var k
@@ -2585,38 +2554,10 @@ COM.LoadFile = function (filename) {
           Draw.EndDisc()
           return new ArrayBuffer(0)
         }
-        xhr.open("GET", search.filename + "Quake1Game" + j + ".pak", false)
-        xhr.setRequestHeader(
-          "Range",
-          "bytes=" + file.filepos + "-" + (file.filepos + file.filelen - 1)
-        )
-        xhr.send()
-        if (
-          xhr.status >= 200 &&
-          xhr.status <= 299 &&
-          xhr.responseText.length === file.filelen
-        ) {
-          Sys.Print(
-            "PackFile: " +
-              search.filename +
-              "Quake1Game" +
-              j +
-              ".pak : " +
-              filename +
-              "\n"
-          )
-          Draw.EndDisc()
-          return Q.strmem(xhr.responseText)
-        }
-        break
+        Sys.Print("PackFile: " + search.filename + "DEMO.pak : " + filename + "\n")
+        Draw.EndDisc()
+        return COM.pakfile.slice(file.filepos, file.filepos + file.filelen)
       }
-    }
-    xhr.open("GET", netpath, false)
-    xhr.send()
-    if (xhr.status >= 200 && xhr.status <= 299) {
-      Sys.Print("FindFile: " + netpath + "\n")
-      Draw.EndDisc()
-      return Q.strmem(xhr.responseText)
     }
   }
   Sys.Print("FindFile: can't find " + filename + "\n")
@@ -2639,16 +2580,11 @@ COM.LoadTextFile = function (filename) {
   return f.join("")
 }
 
-COM.LoadPackFile = function (packfile) {
-  var xhr = new XMLHttpRequest()
-  xhr.overrideMimeType("text/plain; charset=x-user-defined")
-  xhr.open("GET", packfile, false)
-  xhr.setRequestHeader("Range", "bytes=0-11")
-  xhr.send()
-  if (xhr.status <= 199 || xhr.status >= 300 || xhr.responseText.length !== 12) {
+COM.LoadPackFile = function (packfile, data) {
+  if (data == null || data.byteLength < 12) {
     return
   }
-  var header = new DataView(Q.strmem(xhr.responseText))
+  var header = new DataView(data, 0, 12)
   if (header.getUint32(0, true) !== 0x4b434150) {
     Sys.Error(packfile + " is not a packfile")
   }
@@ -2660,17 +2596,10 @@ COM.LoadPackFile = function (packfile) {
   }
   var pack = []
   if (numpackfiles !== 0) {
-    xhr.open("GET", packfile, false)
-    xhr.setRequestHeader("Range", "bytes=" + dirofs + "-" + (dirofs + dirlen - 1))
-    xhr.send()
-    if (
-      xhr.status <= 199 ||
-      xhr.status >= 300 ||
-      xhr.responseText.length !== dirlen
-    ) {
+    if (data.byteLength < dirofs + dirlen) {
       return
     }
-    var info = Q.strmem(xhr.responseText)
+    var info = data.slice(dirofs, dirofs + dirlen)
     if (CRC.Block(new Uint8Array(info)) !== 32981) {
       COM.modified = true
     }
@@ -2687,17 +2616,11 @@ COM.LoadPackFile = function (packfile) {
   return pack
 }
 
-COM.AddGameDirectory = function (dir) {
+COM.AddGameDirectory = function (dir, data) {
   var search = { filename: dir, pack: [] }
-  var pak
-  var i = 0
-  for (;;) {
-    pak = COM.LoadPackFile(dir + "Quake1Game" + i + ".pak")
-    if (pak == null) {
-      break
-    }
-    search.pack[search.pack.length] = pak
-    i = i + 1
+  var pak = COM.LoadPackFile(dir + "DEMO.pak", data)
+  if (pak != null) {
+    search.pack[0] = pak
   }
   COM.searchpaths[COM.searchpaths.length] = search
 }
@@ -2711,9 +2634,9 @@ COM.InitFilesystem = function () {
     search = COM.argv[i + 1]
   }
   if (search != null) {
-    COM.AddGameDirectory(search)
+    COM.AddGameDirectory(search, COM.pakfile)
   } else {
-    COM.AddGameDirectory("")
+    COM.AddGameDirectory("", COM.pakfile)
   }
 
   if (COM.rogue === true) {
@@ -19866,7 +19789,10 @@ Sys.MainLoop = function () {
   Host.Frame()
 }
 
-window.onload = function () {
+Sys.Init = function (pakfile) {
+  // the whole DEMO.pak, every game file is read from it
+  COM.pakfile = pakfile
+
   if (Number.isNaN != null) {
     Q.isNaN = Number.isNaN
   } else {
