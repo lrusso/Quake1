@@ -1,10 +1,14 @@
 # Quake JS - JavaScript porting
 
-![alt screenshot](https://raw.githubusercontent.com/lrusso/Quake1/master/Quake1.png)
-
 ## Web:
 
 https://lrusso.github.io/Quake1/Quake1.htm
+
+## Special keys:
+
+| Action                           | macOS Shortcut | Windows Shortcut | Safari Shortcut |
+| :------------------------------- | :------------: | :--------------: | :-------------: |
+| Load s0.sav (from start screen)  |  Command + 2   |     Ctrl + 2     |    Ctrl + 2     |
 
 ## Based on the work of:
 
