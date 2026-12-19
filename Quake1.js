@@ -20133,6 +20133,7 @@ ALIAS MODELS
   // the page, with the settings and the keys that the page gives
 
   Sys.embedded = false // embedQuake was called
+  Sys.embedcontainer = null // the id of the element of the game
   Sys.embedconfig = null // the settings given to embedQuake
   Sys.embedbindings = [] // the keys given: [command, [keys]]
   Sys.embedcodes = {} // the key of each place given (KeyboardEvent.code)
@@ -21491,6 +21492,7 @@ ALIAS MODELS
 
     // The configuration is right: start.
     Sys.embedded = true
+    Sys.embedcontainer = config.container
     Sys.embedconfig = settings
     Sys.embedbindings = bindings
     Sys.embedcodes = codes
@@ -21537,6 +21539,68 @@ ALIAS MODELS
   }
 
   globals.window["embedQuake"] = embedQuake
+
+  // requestEmulatorFullscreenQuake
+  // Shows the element of the game (embedQuake) on the whole screen. Call it
+  // from a click or a key press of the user: browsers refuse it otherwise.
+  // Then nothing happens: without such a gesture it is not even asked (Chrome
+  // would write a warning in the console).
+  function requestEmulatorFullscreenQuake() {
+    var docEl
+    var requestFull
+    var isFull
+    var result
+
+    try {
+      if (Sys.embedded !== true) {
+        return
+      }
+
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.userActivation &&
+        !navigator.userActivation.isActive
+      ) {
+        return
+      }
+
+      docEl = document.getElementById(Sys.embedcontainer)
+      if (!docEl) {
+        return
+      }
+
+      requestFull =
+        docEl.requestFullscreen ||
+        docEl.mozRequestFullScreen ||
+        docEl.webkitRequestFullscreen ||
+        docEl.msRequestFullscreen
+
+      // (the element on the whole screen is a property of the document)
+      isFull =
+        document.fullscreenElement ||
+        document.mozFullScreenElement ||
+        document.webkitFullscreenElement ||
+        document.msFullscreenElement
+
+      if (!isFull) {
+        if (requestFull) {
+          // newer browsers answer with a Promise (older ones return nothing):
+          // a refusal that nobody answers would show in the console as an
+          // uncaught error
+          result = requestFull.call(docEl)
+          if (result && typeof result.then === "function") {
+            result.then(null, function () {
+              // nothing to do: the game stays in the page
+            })
+          }
+        }
+      }
+    } catch (err) {
+      // an older browser that refuses it by throwing: nothing to do
+    }
+  }
+
+  globals.window["requestEmulatorFullscreenQuake"] = requestEmulatorFullscreenQuake
 
   // downloadSavegameQuake
   // Saves the game in progress and the browser downloads it (Quake.sav).

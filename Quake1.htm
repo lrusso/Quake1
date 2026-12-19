@@ -340,6 +340,7 @@
             var KEY_1 = event.code === "Digit1"
             var KEY_2 = event.code === "Digit2"
             var KEY_3 = event.code === "Digit3"
+            var KEY_F = event.code === "KeyF"
 
             if (KEY_CTRL && KEY_1) {
               event.preventDefault()
@@ -357,6 +358,11 @@
               event.preventDefault()
               event.stopPropagation()
               toggleSoundQuake()
+            }
+
+            if (KEY_CTRL && KEY_F) {
+              event.preventDefault()
+              requestEmulatorFullscreenQuake()
             }
           })
         }
