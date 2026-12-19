@@ -6783,10 +6783,12 @@ M.Menu_Save_f = function () {
       var link = document.createElement("a")
       link.style.display = "none"
       document.body.appendChild(link)
-      link.href = URL.createObjectURL(new Blob([rawReading], { type: "text/plain" }))
+      var url = URL.createObjectURL(new Blob([rawReading], { type: "text/plain" }))
+      link.href = url
       link.download = "Quake.sav"
       link.click()
       link.remove()
+      URL.revokeObjectURL(url)
     }
   } catch (err) {
     //
