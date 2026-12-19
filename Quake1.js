@@ -19805,7 +19805,7 @@ Sys.events = [
 
 Sys.Quit = function () {
   if (Sys.frame != null) {
-    clearInterval(Sys.frame)
+    cancelAnimationFrame(Sys.frame)
   }
   var i
   for (i = 0; i < Sys.events.length; ++i) {
@@ -19833,7 +19833,7 @@ Sys.Print = function (text) {
 
 Sys.Error = function (text) {
   if (Sys.frame != null) {
-    clearInterval(Sys.frame)
+    cancelAnimationFrame(Sys.frame)
   }
   var i
   for (i = 0; i < Sys.events.length; ++i) {
@@ -19858,6 +19858,12 @@ Sys.Error = function (text) {
 
 Sys.FloatTime = function () {
   return Date.now() * 0.001 - Sys.oldtime
+}
+
+Sys.MainLoop = function () {
+  // the next frame is requested first, so Sys.Quit and Sys.Error can cancel it
+  Sys.frame = requestAnimationFrame(Sys.MainLoop)
+  Host.Frame()
 }
 
 window.onload = function () {
@@ -19959,7 +19965,7 @@ window.onload = function () {
     window[Sys.events[i]] = Sys[Sys.events[i]]
   }
 
-  Sys.frame = setInterval(Host.Frame, 1000.0 / 60.0)
+  Sys.frame = requestAnimationFrame(Sys.MainLoop)
 }
 
 Sys.oncontextmenu = function (e) {
