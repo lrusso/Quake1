@@ -362,6 +362,7 @@
 
             if (KEY_CTRL && KEY_F) {
               event.preventDefault()
+              event.stopPropagation()
               requestEmulatorFullscreenQuake()
             }
           })
