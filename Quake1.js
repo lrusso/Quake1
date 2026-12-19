@@ -19747,7 +19747,7 @@ Sys.events = [
   "onmousedown",
   "onmouseup",
   "onmousewheel",
-  "onunload",
+  "onpagehide",
   "onwheel",
 ]
 
@@ -19994,8 +19994,11 @@ Sys.onmousewheel = function (e) {
   e.preventDefault()
 }
 
-Sys.onunload = function () {
-  Host.Shutdown()
+// pagehide instead of the deprecated unload, a page kept in the back/forward cache can come back
+Sys.onpagehide = function (e) {
+  if (e.persisted !== true) {
+    Host.Shutdown()
+  }
 }
 
 Sys.onwheel = function (e) {
