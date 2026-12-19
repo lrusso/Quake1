@@ -154,6 +154,9 @@
 
       function downloadSaveGame() {
         try {
+          // saves the current game first, so there is always a s0.sav to download
+          Cmd.ExecuteString("save s0")
+
           var name = COM.DefaultExtension("s0", ".sav")
           var rawReading = COM.LoadTextFile(name)
           if (rawReading.length > 100) {
