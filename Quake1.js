@@ -14853,11 +14853,19 @@ S.Init = function () {
 
   S.started = true
 
-  // createBuffer is broken, disable Web Audio for now.
-  /* if (window.AudioContext != null))
-    S.context = new AudioContext();
-  else if (window.webkitAudioContext != null)
-    S.context = new webkitAudioContext(); */
+  // Web Audio instead of audio elements, Safari gets slower with every audio element
+  if (window.AudioContext != null) {
+    S.context = new window.AudioContext()
+  } else if (window.webkitAudioContext != null) {
+    S.context = new window.webkitAudioContext()
+  }
+
+  // the browsers only let the audio start after a click, a key press or a touch
+  if (S.context != null) {
+    document.addEventListener("keydown", S.ResumeContext)
+    document.addEventListener("mousedown", S.ResumeContext)
+    document.addEventListener("touchend", S.ResumeContext)
+  }
 
   var i
   var ambient_sfx = ["water1", "wind2"]
@@ -14880,13 +14888,13 @@ S.Init = function () {
     if (S.context != null) {
       nodes = {
         source: S.context.createBufferSource(),
-        gain: S.context.createGainNode(),
+        gain: S.context.createGain(),
       }
       ch.nodes = nodes
       nodes.source.buffer = ch.sfx.cache.data
       nodes.source.loop = true
       nodes.source.loopStart = ch.sfx.cache.loopstart
-      nodes.source.loopEnd = nodes.source.buffer.length
+      nodes.source.loopEnd = nodes.source.buffer.duration
       nodes.source.connect(nodes.gain)
       nodes.gain.connect(S.context.destination)
     } else {
@@ -14897,20 +14905,29 @@ S.Init = function () {
   Con.sfx_talk = S.PrecacheSound("misc/talk.wav")
 }
 
+S.ResumeContext = function () {
+  if (S.context.state === "suspended") {
+    S.context.resume()
+  }
+}
+
+// a buffer source can only be started and stopped once
 S.NoteOff = function (node) {
-  if (node.playbackState === 1 || node.playbackState === 2) {
+  if (node.started === true && node.stopped !== true) {
+    node.stopped = true
     try {
-      node.noteOff(0.0)
+      node.stop(0.0)
     } catch (err) {
       // node already stopped
     }
   }
 }
 
-S.NoteOn = function (node) {
-  if (node.playbackState === 0 || node.playbackState === 3) {
+S.NoteOn = function (node, offset) {
+  if (node.started !== true) {
+    node.started = true
     try {
-      node.noteOn(0.0)
+      node.start(0.0, offset != null ? offset : 0.0)
     } catch (err) {
       // node already started
     }
@@ -15051,8 +15068,8 @@ S.StartSound = function (entnum, entchannel, sfx, origin, vol, attenuation) {
       source: S.context.createBufferSource(),
       merger1: S.context.createChannelMerger(2),
       splitter: S.context.createChannelSplitter(2),
-      gain0: S.context.createGainNode(),
-      gain1: S.context.createGainNode(),
+      gain0: S.context.createGain(),
+      gain1: S.context.createGain(),
       merger2: S.context.createChannelMerger(2),
     }
     target_chan.nodes = nodes
@@ -15060,7 +15077,7 @@ S.StartSound = function (entnum, entchannel, sfx, origin, vol, attenuation) {
     if (sfx.cache.loopstart != null) {
       nodes.source.loop = true
       nodes.source.loopStart = sfx.cache.loopstart
-      nodes.source.loopEnd = nodes.source.buffer.length
+      nodes.source.loopEnd = nodes.source.buffer.duration
     }
     nodes.source.connect(nodes.merger1)
     nodes.source.connect(nodes.merger1, 0, 1)
@@ -15098,7 +15115,7 @@ S.StartSound = function (entnum, entchannel, sfx, origin, vol, attenuation) {
       }
       target_chan.pos = target_chan.pos + skip
       target_chan.end -= skip
-      nodes.source.noteGrainOn(0.0, skip, nodes.source.buffer.length - skip)
+      S.NoteOn(nodes.source, skip)
       break
     }
     S.NoteOn(nodes.source)
@@ -15151,7 +15168,8 @@ S.StopAllSounds = function () {
     ch = S.ambient_channels[i]
     ch.master_vol = 0.0
     if (ch.nodes != null) {
-      S.NoteOff(ch.nodes.source)
+      // muted instead of stopped, it could not be started again
+      ch.nodes.gain.gain.value = 0.0
     } else if (ch.audio != null) {
       ch.audio.pause()
     }
@@ -15206,15 +15224,15 @@ S.StaticSound = function (sfx, origin, vol, attenuation) {
       source: S.context.createBufferSource(),
       merger1: S.context.createChannelMerger(2),
       splitter: S.context.createChannelSplitter(2),
-      gain0: S.context.createGainNode(),
-      gain1: S.context.createGainNode(),
+      gain0: S.context.createGain(),
+      gain1: S.context.createGain(),
       merger2: S.context.createChannelMerger(2),
     }
     ss.nodes = nodes
     nodes.source.buffer = sfx.cache.data
     nodes.source.loop = true
     nodes.source.loopStart = sfx.cache.loopstart
-    nodes.source.loopEnd = nodes.source.buffer.length
+    nodes.source.loopEnd = nodes.source.buffer.duration
     nodes.source.connect(nodes.merger1)
     nodes.source.connect(nodes.merger1, 0, 1)
     nodes.merger1.connect(nodes.splitter)
@@ -15276,7 +15294,8 @@ S.UpdateAmbientSounds = function () {
       ch = S.ambient_channels[i]
       ch.master_vol = 0.0
       if (ch.nodes != null) {
-        S.NoteOff(ch.nodes.source)
+        // muted instead of stopped, it could not be started again
+        ch.nodes.gain.gain.value = 0.0
       } else if (ch.audio != null) {
         if (ch.audio.paused !== true) {
           ch.audio.pause()
@@ -15310,7 +15329,8 @@ S.UpdateAmbientSounds = function () {
 
     if (ch.master_vol === 0.0) {
       if (S.context != null) {
-        S.NoteOff(ch.nodes.source)
+        // muted instead of stopped, it could not be started again
+        ch.nodes.gain.gain.value = 0.0
       } else {
         if (ch.audio.paused !== true) {
           ch.audio.pause()
@@ -15385,8 +15405,8 @@ S.UpdateDynamicSounds = function () {
       if (ch.rightvol > 1.0) {
         ch.rightvol = 1.0
       }
-      ch.nodes.gain0.gain.volume = ch.leftvol * S.volume.value
-      ch.nodes.gain1.gain.volume = ch.rightvol * S.volume.value
+      ch.nodes.gain0.gain.value = ch.leftvol * S.volume.value
+      ch.nodes.gain1.gain.value = ch.rightvol * S.volume.value
     } else {
       volume = (ch.leftvol + ch.rightvol) * 0.5
       if (volume > 1.0) {
@@ -15431,7 +15451,9 @@ S.UpdateStaticSounds = function () {
     for (i = 0; i < S.static_channels.length; ++i) {
       ch = S.static_channels[i]
       if (ch.leftvol === 0.0 && ch.rightvol === 0.0) {
-        S.NoteOff(ch.nodes.source)
+        // muted instead of stopped, it could not be started again
+        ch.nodes.gain0.gain.value = 0.0
+        ch.nodes.gain1.gain.value = 0.0
         continue
       }
       if (ch.leftvol > 1.0) {
@@ -15631,25 +15653,43 @@ S.LoadSound = function (s) {
   if ((sc.size & 1) !== 0) {
     sc.size = sc.size + 1
   }
-  var out = new ArrayBuffer(sc.size)
-  view = new DataView(out)
-  view.setUint32(0, 0x46464952, true) // RIFF
-  view.setUint32(4, sc.size - 8, true)
-  view.setUint32(8, 0x45564157, true) // WAVE
-  view.setUint32(12, 0x20746d66, true) // fmt
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, fmt.channels, true)
-  view.setUint32(24, fmt.samplesPerSec, true)
-  view.setUint32(28, fmt.avgBytesPerSec, true)
-  view.setUint16(32, fmt.blockAlign, true)
-  view.setUint16(34, fmt.bitsPerSample, true)
-  view.setUint32(36, 0x61746164, true) // data
-  view.setUint32(40, datalen, true)
-  new Uint8Array(out, 44, datalen).set(new Uint8Array(data, dataofs, datalen))
   if (S.context != null) {
-    sc.data = S.context.createBuffer(out, true)
+    // the samples go straight into an AudioBuffer (8 bit unsigned or 16 bit signed)
+    var bytesPerSample = fmt.bitsPerSample >> 3
+    var frames = Math.floor(datalen / fmt.blockAlign)
+    sc.data = S.context.createBuffer(fmt.channels, frames, fmt.samplesPerSec)
+    var c
+    var f
+    var channelData
+    var pos
+    for (c = 0; c < fmt.channels; ++c) {
+      channelData = sc.data.getChannelData(c)
+      for (f = 0; f < frames; ++f) {
+        pos = dataofs + f * fmt.blockAlign + c * bytesPerSample
+        if (bytesPerSample === 1) {
+          channelData[f] = (view.getUint8(pos) - 128) / 128.0
+        } else {
+          channelData[f] = view.getInt16(pos, true) / 32768.0
+        }
+      }
+    }
   } else {
+    var out = new ArrayBuffer(sc.size)
+    view = new DataView(out)
+    view.setUint32(0, 0x46464952, true) // RIFF
+    view.setUint32(4, sc.size - 8, true)
+    view.setUint32(8, 0x45564157, true) // WAVE
+    view.setUint32(12, 0x20746d66, true) // fmt
+    view.setUint32(16, 16, true)
+    view.setUint16(20, 1, true)
+    view.setUint16(22, fmt.channels, true)
+    view.setUint32(24, fmt.samplesPerSec, true)
+    view.setUint32(28, fmt.avgBytesPerSec, true)
+    view.setUint16(32, fmt.blockAlign, true)
+    view.setUint16(34, fmt.bitsPerSample, true)
+    view.setUint32(36, 0x61746164, true) // data
+    view.setUint32(40, datalen, true)
+    new Uint8Array(out, 44, datalen).set(new Uint8Array(data, dataofs, datalen))
     sc.data = new Audio("data:audio/wav;base64," + Q.btoa(new Uint8Array(out)))
   }
 
