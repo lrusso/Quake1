@@ -33,7 +33,9 @@
       .gui_upload:hover{filter:brightness(110%)}
       .gui_controls_file{display:none}
 
-      #game{display:none;position:fixed;left:0;top:0;width:100%;height:100%;border:0}
+      #progress{display:none}
+      #mainwindow{position:fixed;left:0;top:0;display:none}
+      #loading{display:none;position:fixed}
 
       .pleasewait{position:fixed;width:64px;height:64px;left:0;right:0;top:0;bottom:0;margin:auto auto;border:0}
       .lds-spinner{color:#fff;display:inline-block;position:relative;width:64px;height:64px}
@@ -55,7 +57,9 @@
     </style>
   </head>
   <body>
-    <iframe id="game" src="about:blank"></iframe>
+    <span id="progress"></span>
+    <canvas id="mainwindow"></canvas>
+    <img id="loading" alt="Loading">
     <div class="pleasewait">
       <div class="lds-spinner">
         <div></div>
@@ -83,7 +87,10 @@
           />
         </svg>
       </button>
-      <div class="gui_upload" onclick="document.getElementById('gui_controls_file').click()">
+      <div
+        class="gui_upload"
+        onclick="document.getElementById('gui_controls_file').click()"
+      >
         <svg width="100%" height="100%" viewBox="0 0 502 502">
           <circle fill="#FFF" cx="250" cy="250" r="200" />
           <path
@@ -92,7 +99,12 @@
           />
         </svg>
       </div>
-      <input type="file" id="gui_controls_file" class="gui_controls_file" onchange="readFile(event.target.files)">
+      <input
+        type="file"
+        id="gui_controls_file"
+        class="gui_controls_file"
+        onchange="readFile(event.target.files)"
+      >
     </div>
     <script>
       var saveGameToUpload = null
@@ -112,7 +124,6 @@
         STRING_ERROROK = "OK"
       }
 
-      var game = document.getElementById("game")
       var container = document.getElementById("container")
       var gameLoader = document.getElementById("game-loader")
       var pleaseWait = document.querySelector(".pleasewait")
@@ -120,9 +131,24 @@
       function runQuake() {
         container.style.display = "none"
         pleaseWait.style.display = "block"
-        game.style.display = "block"
-        game.focus()
-        game.contentWindow.location.replace("Quake1Game.htm")
+
+        var script = document.createElement("script")
+        script.src = "Quake1.js"
+        script.onload = function () {
+          // the game starts on the window load event, which already happened,
+          // and it loads the game files synchronously, so it is running after this
+          window.onload()
+          pleaseWait.style.display = "none"
+
+          // removes the black background color from html and body
+          var rules = document.styleSheets[0].cssRules
+          for (var i = 0; i < rules.length; i++) {
+            if (rules[i].selectorText === "html, body") {
+              rules[i].style.removeProperty("background-color")
+            }
+          }
+        }
+        document.body.appendChild(script)
       }
 
       function alertCustom(title, message, accept) {
@@ -164,14 +190,14 @@
         }
 
         function restoreBackgroundElements() {
-          for (var i = 0; i < backgroundElements.length; i++) {
-            if (backgroundElements[i]) {
-              if (backgroundTabIndexes[i] === null) {
-                backgroundElements[i].removeAttribute("tabindex")
+          for (var j = 0; j < backgroundElements.length; j++) {
+            if (backgroundElements[j]) {
+              if (backgroundTabIndexes[j] === null) {
+                backgroundElements[j].removeAttribute("tabindex")
               } else {
-                backgroundElements[i].setAttribute(
+                backgroundElements[j].setAttribute(
                   "tabindex",
-                  backgroundTabIndexes[i]
+                  backgroundTabIndexes[j]
                 )
               }
             }
@@ -287,36 +313,51 @@
         }
       }
 
-      function unloadContainer() {
-        game.style.display = "none"
-        game.contentWindow.location.replace("about:blank")
-        container.style.display = "block"
+      function downloadSaveGame() {
+        try {
+          var name = COM.DefaultExtension("s0", ".sav")
+          var rawReading = COM.LoadTextFile(name)
+          if (rawReading.length > 100) {
+            saveString(rawReading, "s0.sav")
+          }
+        } catch (err) {
+          //
+        }
+      }
+
+      function saveString(text, filename) {
+        save(new Blob([text], { type: "text/plain" }), filename)
+      }
+
+      function save(blob, filename) {
+        var link = document.createElement("a")
+        link.style.display = "none"
+        document.body.appendChild(link)
+        link.href = URL.createObjectURL(blob)
+        link.download = filename || "data.json"
+        link.click()
       }
 
       window.addEventListener("load", function () {
         if (window.top === window.self) {
-          // some browsers restore the last iframe location on reload.
-          game.contentWindow.location.replace("about:blank")
-
           pleaseWait.style.display = "none"
           container.style.display = "block"
           gameLoader.style.display = "block"
           gameLoader.tabIndex = 1
 
-          // the game files are loaded synchronously while the
-          // game page loads, so the game is running at this point.
-          game.addEventListener("load", function () {
-            if (game.style.display === "block") {
-              pleaseWait.style.display = "none"
-            }
-          })
-
-          // keeps the keyboard focus in the game.
-          setInterval(function () {
-            if (game.style.display === "block") {
-              game.focus()
-            }
-          }, 250)
+          // ctrl/meta + f1 downloads the savegame, it runs before the game
+          // key handler so the game doesn't get the f1 key.
+          window.addEventListener(
+            "keydown",
+            function (event) {
+              if ((event.ctrlKey || event.metaKey) && event.code === "F1") {
+                event.preventDefault()
+                event.stopPropagation()
+                downloadSaveGame()
+              }
+            },
+            true
+          )
 
           gameLoader.addEventListener("click", function () {
             gameLoader.blur()
@@ -324,6 +365,90 @@
           })
         }
       })
+    </script>
+    <script type="x-shader/x-vertex" id="vshAlias">
+      uniform vec3 uOrigin;uniform mat3 uAngles;uniform vec3 uViewOrigin;uniform mat3 uViewAngles;uniform mat4 uPerspective;uniform vec3 uLightVec;attribute vec3 aPosition;attribute vec3 aNormal;attribute vec2 aTexCoord;varying vec2 vTexCoord;varying float vLightDot;void main(void){vec3 position = uViewAngles * (uAngles * aPosition + uOrigin - uViewOrigin);gl_Position = uPerspective * vec4(position.xz, -position.y, 1.0);vTexCoord = aTexCoord;vLightDot = dot(aNormal, uLightVec);}
+    </script>
+    <script type="x-shader/x-fragment" id="fshAlias">
+      precision mediump float;uniform float uGamma;uniform float uAmbientLight;uniform float uShadeLight;uniform sampler2D tTexture;varying vec2 vTexCoord;varying float vLightDot;void main(void){vec4 texture = texture2D(tTexture, vTexCoord);gl_FragColor = vec4(texture.rgb * mix(1.0, vLightDot * uShadeLight + uAmbientLight, texture.a), 1.0);gl_FragColor.r = pow(gl_FragColor.r, uGamma);gl_FragColor.g = pow(gl_FragColor.g, uGamma);gl_FragColor.b = pow(gl_FragColor.b, uGamma);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshBrush">
+      uniform vec3 uOrigin;uniform mat3 uAngles;uniform vec3 uViewOrigin;uniform mat3 uViewAngles;uniform mat4 uPerspective;attribute vec3 aPosition;attribute vec4 aTexCoord;attribute vec4 aLightStyle;varying vec4 vTexCoord;varying vec4 vLightStyle;void main(void){vec3 position = uViewAngles * (uAngles * aPosition + uOrigin - uViewOrigin);gl_Position = uPerspective * vec4(position.xz, -position.y, 1.0);vTexCoord = aTexCoord;vLightStyle = aLightStyle;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshBrush">
+      precision mediump float;uniform float uGamma;uniform sampler2D tTexture;uniform sampler2D tLightmap;uniform sampler2D tDlight;uniform sampler2D tLightStyle;varying vec4 vTexCoord;varying vec4 vLightStyle;void main(void){vec4 texture = texture2D(tTexture, vTexCoord.xy);gl_FragColor = vec4(texture.rgb *mix(1.0, dot(texture2D(tLightmap, vTexCoord.zw), vec4(texture2D(tLightStyle, vec2(vLightStyle.x, 0.0)).a,texture2D(tLightStyle, vec2(vLightStyle.y, 0.0)).a,texture2D(tLightStyle, vec2(vLightStyle.z, 0.0)).a,texture2D(tLightStyle, vec2(vLightStyle.w, 0.0)).a)* 43.828125) + texture2D(tDlight, vTexCoord.zw).a, texture.a), 1.0);gl_FragColor.r = pow(gl_FragColor.r, uGamma);gl_FragColor.g = pow(gl_FragColor.g, uGamma);gl_FragColor.b = pow(gl_FragColor.b, uGamma);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshCharacter">
+      uniform vec2 uCharacter;uniform vec2 uDest;uniform mat4 uOrtho;attribute vec2 aPosition;varying vec2 vTexCoord;void main(void){gl_Position = uOrtho * vec4(aPosition * 8.0 + uDest, 0.0, 1.0);vTexCoord = (aPosition + uCharacter) * 0.0625;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshCharacter">
+      precision mediump float;uniform sampler2D tTexture;varying vec2 vTexCoord;void main(void){gl_FragColor = texture2D(tTexture, vTexCoord);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshDlight">
+      uniform vec3 uOrigin;uniform vec3 uViewOrigin;uniform mat3 uViewAngles;uniform mat4 uPerspective;uniform float uRadius;attribute vec3 aPosition;varying float vAlpha;void main(void){vec3 position = aPosition * 0.35 * uRadius + uViewAngles * (uOrigin - uViewOrigin);gl_Position = uPerspective * vec4(position.xz, -position.y, 1.0);vAlpha = aPosition.y * -0.2;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshDlight">
+      precision mediump float;uniform float uGamma;varying float vAlpha;void main(void){gl_FragColor = vec4(pow(1.0, uGamma), pow(0.5, uGamma), 0.0, vAlpha);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshFill">
+      uniform mat4 uOrtho;attribute vec2 aPosition;attribute vec4 aColor;varying vec4 vColor;void main(void){gl_Position = uOrtho * vec4(aPosition, 0.0, 1.0);vColor = aColor;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshFill">
+      precision mediump float;varying vec4 vColor;void main(void){gl_FragColor = vColor;}
+    </script>
+    <script type="x-shader/x-vertex" id="vshParticle">
+      uniform vec3 uViewOrigin;uniform mat3 uViewAngles;uniform mat4 uPerspective;uniform float uScale;attribute vec3 aOrigin;attribute vec2 aCoord;attribute float aScale;attribute vec3 aColor;varying vec2 vCoord;varying vec3 vColor;void main(void){vec2 point = aCoord * aScale;vec3 position = vec3(point.x, 0.0, point.y) + uViewAngles * (aOrigin - uViewOrigin);gl_Position = uPerspective * vec4(position.xz, -position.y, 1.0);vCoord = aCoord;vColor = aColor;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshParticle">
+      precision mediump float;uniform float uGamma;varying vec2 vCoord;varying vec3 vColor;void main(void){gl_FragColor = vec4(vColor, 1.0 - smoothstep(0.75, 1.0, length(vCoord)));gl_FragColor.r = pow(gl_FragColor.r, uGamma);gl_FragColor.g = pow(gl_FragColor.g, uGamma);gl_FragColor.b = pow(gl_FragColor.b, uGamma);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshPic">
+      uniform mat4 uOrtho;attribute vec2 aPosition;attribute vec2 aTexCoord;varying vec2 vTexCoord;void main(void){gl_Position = uOrtho * vec4(aPosition, 0.0, 1.0);vTexCoord = aTexCoord;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshPic">
+      precision mediump float;uniform sampler2D tTexture;varying vec2 vTexCoord;void main(void){gl_FragColor = texture2D(tTexture, vTexCoord);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshPicTranslate">
+      uniform mat4 uOrtho;attribute vec2 aPosition;attribute vec2 aTexCoord;varying vec2 vTexCoord;void main(void){gl_Position = uOrtho * vec4(aPosition, 0.0, 1.0);vTexCoord = aTexCoord;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshPicTranslate">
+      precision mediump float;uniform vec3 uTop;uniform vec3 uBottom;uniform sampler2D tTexture;uniform sampler2D tTrans;varying vec2 vTexCoord;void main(void){vec4 texture = texture2D(tTexture, vTexCoord);vec4 trans = texture2D(tTrans, vTexCoord);gl_FragColor = vec4(mix(mix(texture.rgb, uTop * trans.x, trans.y), uBottom * trans.z, trans.w), texture.a);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshPlayer">
+      uniform vec3 uOrigin;uniform mat3 uAngles;uniform vec3 uViewOrigin;uniform mat3 uViewAngles;uniform mat4 uPerspective;uniform vec3 uLightVec;attribute vec3 aPosition;attribute vec3 aNormal;attribute vec2 aTexCoord;varying vec2 vTexCoord;varying float vLightDot;void main(void){vec3 position = uViewAngles * (uAngles * aPosition + uOrigin - uViewOrigin);gl_Position = uPerspective * vec4(position.xz, -position.y, 1.0);vTexCoord = aTexCoord;vLightDot = dot(aNormal, uLightVec);}
+    </script>
+    <script type="x-shader/x-fragment" id="fshPlayer">
+      precision mediump float;uniform float uGamma;uniform float uAmbientLight;uniform float uShadeLight;uniform vec3 uTop;uniform vec3 uBottom;uniform sampler2D tTexture;uniform sampler2D tPlayer;varying vec2 vTexCoord;varying float vLightDot;void main(void){vec4 texture = texture2D(tTexture, vTexCoord);vec4 player = texture2D(tPlayer, vTexCoord);gl_FragColor = vec4(mix(mix(texture.rgb, uTop * (1.0 / 191.25) * player.x, player.y), uBottom * (1.0 / 191.25) * player.z, player.w)* mix(1.0, vLightDot * uShadeLight + uAmbientLight, texture.a), 1.0);gl_FragColor.r = pow(gl_FragColor.r, uGamma);gl_FragColor.g = pow(gl_FragColor.g, uGamma);gl_FragColor.b = pow(gl_FragColor.b, uGamma);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshSky">
+      uniform mat3 uViewAngles;uniform mat4 uPerspective;uniform vec3 uScale;attribute vec3 aPosition;varying vec2 vTexCoord;void main(void){vec3 position = uViewAngles * (aPosition * uScale * 18918.0);gl_Position = uPerspective * vec4(position.xz, -position.y, 1.0);vTexCoord = aPosition.xy * uScale.xy * 1.5;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshSky">
+      precision mediump float;uniform float uGamma;uniform vec2 uTime;uniform sampler2D tSolid;uniform sampler2D tAlpha;varying vec2 vTexCoord;void main(void){vec4 alpha = texture2D(tAlpha, vTexCoord + uTime.x);gl_FragColor = vec4(mix(texture2D(tSolid, vTexCoord + uTime.y).rgb, alpha.rgb, alpha.a), 1.0);gl_FragColor.r = pow(gl_FragColor.r, uGamma);gl_FragColor.g = pow(gl_FragColor.g, uGamma);gl_FragColor.b = pow(gl_FragColor.b, uGamma);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshSkyChain">
+      uniform vec3 uViewOrigin;uniform mat3 uViewAngles;uniform mat4 uPerspective;attribute vec3 aPosition;void main(void){vec3 position = uViewAngles * (aPosition - uViewOrigin);gl_Position = uPerspective * vec4(position.xz, -position.y, 1.0);}
+    </script>
+    <script type="x-shader/x-fragment" id="fshSkyChain">
+      precision mediump float;void main(void){}
+    </script>
+    <script type="x-shader/x-vertex" id="vshSprite">
+      uniform vec4 uRect;uniform vec3 uViewOrigin;uniform mat3 uViewAngles;uniform mat4 uPerspective;attribute vec3 aPosition;attribute vec2 aTexCoord;varying vec2 vTexCoord;void main(void){vec3 position = uViewAngles * (aPosition - uViewOrigin);gl_Position = uPerspective * vec4(position.xz, -position.y, 1.0);vTexCoord = aTexCoord;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshSprite">
+      precision mediump float;uniform float uGamma;uniform sampler2D tTexture;varying vec2 vTexCoord;void main(void){gl_FragColor = texture2D(tTexture, vTexCoord);gl_FragColor.r = pow(gl_FragColor.r, uGamma);gl_FragColor.g = pow(gl_FragColor.g, uGamma);gl_FragColor.b = pow(gl_FragColor.b, uGamma);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshTurbulent">
+      uniform vec3 uOrigin;uniform mat3 uAngles;uniform vec3 uViewOrigin;uniform mat3 uViewAngles;uniform mat4 uPerspective;attribute vec3 aPosition;attribute vec2 aTexCoord;varying vec2 vTexCoord;void main(void){vec3 position = uViewAngles * (uAngles * aPosition + uOrigin - uViewOrigin);gl_Position = uPerspective * vec4(position.xz, -position.y, 1.0);vTexCoord = aTexCoord;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshTurbulent">
+      precision mediump float;uniform float uGamma;uniform float uTime;uniform sampler2D tTexture;varying vec2 vTexCoord;void main(void){gl_FragColor = vec4(texture2D(tTexture, vTexCoord + vec2(sin(vTexCoord.t * 3.141593 + uTime), sin(vTexCoord.s * 3.141593 + uTime)) * 0.125).rgb, 1.0);gl_FragColor.r = pow(gl_FragColor.r, uGamma);gl_FragColor.g = pow(gl_FragColor.g, uGamma);gl_FragColor.b = pow(gl_FragColor.b, uGamma);}
+    </script>
+    <script type="x-shader/x-vertex" id="vshWarp">
+      uniform mat4 uOrtho;attribute vec2 aPosition;attribute vec2 aTexCoord;varying vec2 vTexCoord;void main(void){gl_Position = uOrtho * vec4(aPosition, 0.0, 1.0);vTexCoord = aTexCoord;}
+    </script>
+    <script type="x-shader/x-fragment" id="fshWarp">
+      precision mediump float;uniform float uTime;uniform sampler2D tTexture;varying vec2 vTexCoord;void main(void){gl_FragColor = texture2D(tTexture, vTexCoord + vec2(sin(vTexCoord.t * 15.70796 + uTime) * 0.003125, sin(vTexCoord.s * 9.817477 + uTime) * 0.005));}
     </script>
   </body>
 </html>
