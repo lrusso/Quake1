@@ -1,3 +1,5 @@
+"use strict"
+
 if (
   typeof document !== "undefined" &&
   document.currentScript &&
@@ -3741,6 +3743,9 @@ ED.SetVector = function (e, o, v) {
 // GL.js
 var GL = {}
 
+// the WebGL context, created by GL.Init
+var gl = null
+
 GL.textures = []
 GL.currenttextures = []
 GL.programs = []
@@ -5231,7 +5236,7 @@ Host.Say = function (teamonly) {
   if (p.charCodeAt(0) === 34) {
     p = p.substring(1, p.length - 1)
   }
-  text = "\x01" + SV.GetClientName(save) + ": "
+  var text = "\x01" + SV.GetClientName(save) + ": "
   var i = 62 - text.length
   if (p.length > i) {
     p = p.substring(0, i)
@@ -5702,8 +5707,8 @@ Host.Viewmodel_f = function () {
     Con.Print("Can't load " + Cmd.argv[1] + "\n")
     return
   }
-  ent.v_float[PR.entvars.frame] = 0.0
-  CL.state.model_precache[ent.v_float[PR.entvars.modelindex] >> 0] = m
+  e.v_float[PR.entvars.frame] = 0.0
+  CL.state.model_precache[e.v_float[PR.entvars.modelindex] >> 0] = m
 }
 
 Host.Viewframe_f = function () {
@@ -5711,7 +5716,7 @@ Host.Viewframe_f = function () {
   if (e == null) {
     return
   }
-  var m = CL.state.model_precache[ent.v_float[PR.entvars.modelindex] >> 0]
+  var m = CL.state.model_precache[e.v_float[PR.entvars.modelindex] >> 0]
   var f = Q.atoi(Cmd.argv[1])
   if (f >= m.frames.length) {
     f = m.frames.length - 1
@@ -5724,8 +5729,8 @@ Host.Viewnext_f = function () {
   if (e == null) {
     return
   }
-  var m = CL.state.model_precache[ent.v_float[PR.entvars.modelindex] >> 0]
-  var f = (ent.v_float[PR.entvars.frame] >> 0) + 1
+  var m = CL.state.model_precache[e.v_float[PR.entvars.modelindex] >> 0]
+  var f = (e.v_float[PR.entvars.frame] >> 0) + 1
   if (f >= m.frames.length) {
     f = m.frames.length - 1
   }
@@ -5738,8 +5743,8 @@ Host.Viewprev_f = function () {
   if (e == null) {
     return
   }
-  var m = CL.state.model_precache[ent.v_float[PR.entvars.modelindex] >> 0]
-  var f = (ent.v_float[PR.entvars.frame] >> 0) - 1
+  var m = CL.state.model_precache[e.v_float[PR.entvars.modelindex] >> 0]
+  var f = (e.v_float[PR.entvars.frame] >> 0) - 1
   if (f < 0) {
     f = 0
   }
@@ -8971,7 +8976,7 @@ Mod.LoadSpriteFrame = function (identifier, buffer, inframe, frame) {
   for (i = 0; i < GL.textures.length; ++i) {
     glt = GL.textures[i]
     if (glt.identifier === identifier) {
-      if (width !== glt.width || height !== glt.height) {
+      if (frame.width !== glt.width || frame.height !== glt.height) {
         Sys.Error("Mod.LoadSpriteFrame: cache mismatch")
       }
       frame.texturenum = glt.texnum
@@ -9500,6 +9505,7 @@ NET.Init = function () {
 
 NET.Shutdown = function () {
   NET.time = Sys.FloatTime()
+  var i
   for (i = 0; i < NET.activeSockets.length; ++i) {
     NET.Close(NET.activeSockets[i])
   }
@@ -12051,6 +12057,7 @@ R.RenderDlights = function () {
   R.dlightframecount = R.dlightframecount + 1
   gl.enable(gl.BLEND)
   var program = GL.UseProgram("Dlight")
+  var i
   var l
   var a
   gl.bindBuffer(gl.ARRAY_BUFFER, R.dlightvecs)
@@ -12356,6 +12363,8 @@ R.DrawSpriteModel = function (e) {
 
   GL.Bind(program.tTexture, frame.texturenum, true)
 
+  var r
+  var u
   if (e.model.oriented === true) {
     r = []
     u = []
@@ -17504,7 +17513,7 @@ SV.CreateBaseline = function () {
     baseline.frame = svent.v_float[PR.entvars.frame] >> 0
     baseline.skin = svent.v_float[PR.entvars.skin] >> 0
     if (i > 0 && i <= SV.server.maxclients) {
-      baseline.colormap = entnum
+      baseline.colormap = i
       baseline.modelindex = player
     } else {
       baseline.colormap = 0
@@ -19748,7 +19757,6 @@ Sys.events = [
   "onmouseup",
   "onmousewheel",
   "onpagehide",
-  "onwheel",
 ]
 
 Sys.Quit = function () {
@@ -19759,6 +19767,7 @@ Sys.Quit = function () {
   for (i = 0; i < Sys.events.length; ++i) {
     window[Sys.events[i]] = null
   }
+  window.removeEventListener("wheel", Sys.onwheel, { passive: false })
   Host.Shutdown()
   document.body.style.cursor = "auto"
   VID.mainwindow.style.display = "none"
@@ -19787,6 +19796,7 @@ Sys.Error = function (text) {
   for (i = 0; i < Sys.events.length; ++i) {
     window[Sys.events[i]] = null
   }
+  window.removeEventListener("wheel", Sys.onwheel, { passive: false })
   if (Host.initialized === true) {
     Host.Shutdown()
   }
@@ -19915,6 +19925,9 @@ Sys.Init = function (pakfile) {
   for (i = 0; i < Sys.events.length; ++i) {
     window[Sys.events[i]] = Sys[Sys.events[i]]
   }
+
+  // window.onwheel is treated as passive and its preventDefault is ignored
+  window.addEventListener("wheel", Sys.onwheel, { passive: false })
 
   Sys.frame = requestAnimationFrame(Sys.MainLoop)
 
