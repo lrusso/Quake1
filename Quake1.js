@@ -6792,10 +6792,24 @@ M.Menu_Save_f = function () {
   ) {
     return
   }
-  M.entersound = true
-  M.state.value = M.state.save
-  Key.dest.value = Key.dest.menu
-  M.ScanSaves()
+  M.state.value = M.state.none
+  Key.dest.value = Key.dest.game
+  Cmd.ExecuteString("save s0")
+  try {
+    var name = COM.DefaultExtension("s0", ".sav")
+    var rawReading = COM.LoadTextFile(name)
+    if (rawReading.length > 100) {
+      var link = document.createElement("a")
+      link.style.display = "none"
+      document.body.appendChild(link)
+      link.href = URL.createObjectURL(new Blob([rawReading], { type: "text/plain" }))
+      link.download = "s0.sav"
+      link.click()
+      link.remove()
+    }
+  } catch (err) {
+    //
+  }
 }
 
 M.Load_Draw = function () {
