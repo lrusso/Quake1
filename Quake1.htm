@@ -23,15 +23,16 @@
       html,body{padding:0;margin:0;overscroll-behavior:none;background-color:#000;touch-action:none;user-select:none;-moz-user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 
       #container{display:none}
+      input[type=file]{display:none}
       #email{position:fixed;right:0;bottom:0;padding-right:15px;line-height:3.2;font-family:Arial;font-size:16px;color:#fff;user-select:none;-webkit-user-select:none}
       #email a{text-decoration:none;color:#fff;background-color:transparent;border:0;outline:0}
       #email a:focus{text-decoration: none; outline:1px solid #fff}
-      #game-loader{display:none;position:fixed;left:0;bottom:0;right:0;top:0;width:20vw;height:20vw;margin:auto auto;cursor:pointer;background-color:transparent;border:0;outline:0}
-      #game-loader:focus{outline:1px solid #fff}
-      #game-loader:hover{filter:brightness(110%)}
-      .gui_upload{position:fixed;right:10px;top:10px;width:64px;height:64px;cursor:pointer}
-      .gui_upload:hover{filter:brightness(110%)}
-      .gui_controls_file{display:none}
+      #demo-loader{display:none;position:fixed;left:0;bottom:0;right:0;top:0;width:20vw;height:20vw;margin:auto auto;cursor:pointer;background-color:transparent;border:0;outline:0}
+      #demo-loader:focus{outline:1px solid #fff}
+      #demo-loader:hover{filter:brightness(110%)}
+      #file-selector{display:none;position:fixed;left:0;bottom:0;right:0;top:0;width:20vw;height:20vw;margin:auto auto;cursor:pointer;background-color:transparent;border:0;outline:0}
+      #file-selector:focus{outline:1px solid #fff}
+      #file-selector:hover{filter:brightness(110%)}
 
       #progress{display:none}
       #mainwindow{position:fixed;left:0;top:0;display:none}
@@ -78,7 +79,7 @@
     </div>
     <div id="container">
       <div id="email"><a href="mailto:info@lrusso.com">info@lrusso.com</a></div>
-      <button id="game-loader">
+      <button id="demo-loader">
         <svg width="100%" height="100%" viewBox="0 0 502 502">
           <circle fill="#FFF" cx="250" cy="250" r="200" />
           <path
@@ -87,10 +88,7 @@
           />
         </svg>
       </button>
-      <div
-        class="gui_upload"
-        onclick="document.getElementById('gui_controls_file').click()"
-      >
+      <button id="file-selector">
         <svg width="100%" height="100%" viewBox="0 0 502 502">
           <circle fill="#FFF" cx="250" cy="250" r="200" />
           <path
@@ -98,225 +96,60 @@
             d="M251,1C112.929,1,1,112.929,1,251s111.929,250,250,250s250-111.929,250-250S389.071,1,251,1z   M251.283,111.853L351,236.738h-56.935v73.761H208.51v-73.761h-56.941L251.283,111.853z M208.51,336.122v-19.418h85.556v19.418  H208.51z M294.065,341.665v10.186H208.51v-10.186H294.065z M391,380.147c0,5.522-4.477,10-10,10H121c-5.523,0-10-4.478-10-10  v-72.935c0-5.743,4.643-10.399,10.37-10.399s10.37,4.656,10.37,10.399v62.194h238.52v-62.194c0-5.743,4.643-10.399,10.37-10.399  S391,301.47,391,307.213V380.147z"
           />
         </svg>
-      </div>
-      <input
-        type="file"
-        id="gui_controls_file"
-        class="gui_controls_file"
-        onchange="readFile(event.target.files)"
-      >
+      </button>
+      <input type="file" id="pakfile-input" accept=".pak,application/octet-stream">
     </div>
     <script>
-      var saveGameToUpload = null
-
-      var userLanguage = window.navigator.userLanguage || window.navigator.language
-      var STRING_ERRORTITLE = ""
-      var STRING_ERRORFILENAME = ""
-      var STRING_ERROROK = ""
-
-      if (userLanguage.substring(0, 2) == "es") {
-        STRING_ERRORTITLE = "MENSAJE"
-        STRING_ERRORFILENAME = "ERROR: Debe seleccionar un archivo s0.sav."
-        STRING_ERROROK = "Aceptar"
-      } else {
-        STRING_ERRORTITLE = "MESSAGE"
-        STRING_ERRORFILENAME = "ERROR: You must select a s0.sav file."
-        STRING_ERROROK = "OK"
-      }
-
       var container = document.getElementById("container")
-      var gameLoader = document.getElementById("game-loader")
+      var demoLoader = document.getElementById("demo-loader")
+      var fileSelector = document.getElementById("file-selector")
+      var pakFileInput = document.getElementById("pakfile-input")
       var pleaseWait = document.querySelector(".pleasewait")
 
-      function runQuake() {
-        container.style.display = "none"
-        pleaseWait.style.display = "block"
+      function decodeUrlParameter(text) {
+        var spaced = text.replace(/\+/g, " ")
 
-        // downloads the whole pak file once, the game reads every file from it
-        var xhr = new XMLHttpRequest()
-        xhr.open("GET", "DEMO.pak")
-        xhr.responseType = "arraybuffer"
-        xhr.onload = function () {
-          var script = document.createElement("script")
-          script.src = "Quake1.js"
-          script.onload = function () {
-            // the game starts synchronously, so it is running after this
-            Sys.Init(xhr.response)
-            pleaseWait.style.display = "none"
-
-            // removes the black background color from html and body
-            var rules = document.styleSheets[0].cssRules
-            for (var i = 0; i < rules.length; i++) {
-              if (rules[i].selectorText === "html, body") {
-                rules[i].style.removeProperty("background-color")
-              }
-            }
-          }
-          document.body.appendChild(script)
-        }
-        xhr.send()
-      }
-
-      function alertCustom(title, message, accept) {
-        var backgroundEmail = document.querySelector("#email a")
-        var backgroundLoader = document.getElementById("game-loader")
-        var backgroundElements = [backgroundEmail, backgroundLoader]
-        var backgroundTabIndexes = []
-
-        for (var i = 0; i < backgroundElements.length; i++) {
-          if (backgroundElements[i]) {
-            backgroundTabIndexes[i] = backgroundElements[i].getAttribute("tabindex")
-            backgroundElements[i].setAttribute("tabindex", "-1")
-          }
-        }
-
-        function onAlertKeyDown(event) {
-          if (event.code === "Enter" || event.code === "Space") {
-            event.preventDefault()
-            closeAlert()
-          }
-        }
-
-        function closeAlert() {
-          document.removeEventListener("keydown", onAlertKeyDown)
-          document.body.removeChild(alertContainer)
-          restoreBackgroundElements()
-          document.addEventListener("keydown", onFirstTabKeyDown)
-        }
-
-        // removing the alert leaves the focus on the body, and from there the
-        // browser resumes the tab order in document order, where the email
-        // comes before the play button, so the first tab is redirected
-        function onFirstTabKeyDown(event) {
-          document.removeEventListener("keydown", onFirstTabKeyDown)
-          if (event.code === "Tab" && !event.shiftKey && backgroundLoader) {
-            event.preventDefault()
-            backgroundLoader.focus()
-          }
-        }
-
-        function restoreBackgroundElements() {
-          for (var j = 0; j < backgroundElements.length; j++) {
-            if (backgroundElements[j]) {
-              if (backgroundTabIndexes[j] === null) {
-                backgroundElements[j].removeAttribute("tabindex")
-              } else {
-                backgroundElements[j].setAttribute(
-                  "tabindex",
-                  backgroundTabIndexes[j]
-                )
-              }
-            }
-          }
-        }
-
-        var alertContainer = document.createElement("div")
-        alertContainer.setAttribute("tabindex", "-1")
-        alertContainer.style.position = "fixed"
-        alertContainer.style.top = 0
-        alertContainer.style.bottom = 0
-        alertContainer.style.left = 0
-        alertContainer.style.right = 0
-        alertContainer.style.zIndex = 9999
-        alertContainer.style.backgroundColor = "rgba(0,0,0,0.5)"
-
-        var alertForm = document.createElement("div")
-        alertForm.style.position = "relative"
-        alertForm.style.top = "50%"
-        alertForm.style.left = 0
-        alertForm.style.right = 0
-        alertForm.style.marginLeft = "auto"
-        alertForm.style.marginRight = "auto"
-        alertForm.style.transform = "translateY(-50%)"
-        alertForm.style.width = "400px"
-        alertForm.style.backgroundColor = "#fff"
-        alertForm.style.textAlign = "center"
-        alertForm.style.borderRadius = "5px"
-        alertForm.style.overflow = "hidden"
-
-        var alertTitle = document.createElement("div")
-        alertTitle.style.textAlign = "left"
-        alertTitle.style.paddingLeft = "10px"
-        alertTitle.style.backgroundColor = "#b9180b"
-        alertTitle.style.fontFamily = "Arial"
-        alertTitle.style.fontSize = "16px"
-        alertTitle.style.fontWeight = "bold"
-        alertTitle.style.color = "#fff"
-        alertTitle.style.lineHeight = 2.5
-        alertTitle.style.textShadow = "0 0 3px #000000,0 0 7px #000000"
-        alertTitle.innerText = title
-
-        var alertMessage = document.createElement("div")
-        alertMessage.style.padding = "20px"
-        alertMessage.style.fontFamily = "Arial"
-        alertMessage.style.fontSize = "16px"
-        alertMessage.style.color = "black"
-        alertMessage.style.textAlign = "center"
-        alertMessage.style.lineHeight = 2
-        alertMessage.innerText = message
-
-        var alertButton = document.createElement("div")
-        alertButton.style.padding = "10px"
-        alertButton.style.backgroundColor = "#dadada"
-        alertButton.style.border = "1px solid #b2b2b2"
-        alertButton.style.fontFamily = "Arial"
-        alertButton.style.fontSize = "16px"
-        alertButton.style.color = "black"
-        alertButton.style.textAlign = "center"
-        alertButton.style.lineHeight = 1.5
-        alertButton.style.display = "inline-block"
-        alertButton.style.marginBottom = "10px"
-        alertButton.style.paddingLeft = "40px"
-        alertButton.style.paddingRight = "40px"
-        alertButton.style.cursor = "pointer"
-        alertButton.addEventListener("click", function () {
-          closeAlert()
-        })
-        alertButton.addEventListener("mouseover", function () {
-          alertButton.style.backgroundColor = "silver"
-        })
-        alertButton.addEventListener("mouseout", function () {
-          alertButton.style.backgroundColor = "#dadada"
-        })
-        alertButton.style.borderRadius = "5px"
-        alertButton.style.overflow = "hidden"
-        alertButton.innerText = accept
-
-        alertForm.appendChild(alertTitle)
-        alertForm.appendChild(alertMessage)
-        alertForm.appendChild(alertButton)
-
-        alertContainer.appendChild(alertForm)
-
-        document.body.appendChild(alertContainer)
-
-        document.addEventListener("keydown", onAlertKeyDown)
-      }
-
-      function readFile(files) {
         try {
-          if (files[0].name.toLowerCase() == "s0.sav") {
-            var filereader = new FileReader()
-            filereader.file_name = files[0].name
-            filereader.onload = function () {
-              // sets the file content for the game
-              saveGameToUpload = this.result
-
-              // clearing the file element
-              document.getElementById("gui_controls_file").value = null
-
-              // starting quake
-              runQuake()
-            }
-
-            // reading the file
-            filereader.readAsText(files[0])
-          } else {
-            alertCustom(STRING_ERRORTITLE, STRING_ERRORFILENAME, STRING_ERROROK)
-          }
+          return decodeURIComponent(spaced)
         } catch (err) {
-          //
+          return spaced
         }
+      }
+
+      function getUrlParameter(name) {
+        var pairs = window.location.search.substring(1).split("&")
+
+        for (var i = 0; i < pairs.length; i++) {
+          var separator = pairs[i].indexOf("=")
+          var key = separator === -1 ? pairs[i] : pairs[i].substring(0, separator)
+          var value = separator === -1 ? "" : pairs[i].substring(separator + 1)
+
+          if (decodeUrlParameter(key) === name) {
+            return decodeUrlParameter(value)
+          }
+        }
+
+        return null
+      }
+
+      function startQuake(pak) {
+        var script = document.createElement("script")
+        script.src = "Quake1.js"
+        script.onload = function () {
+          // the game reads every file from the pak and starts synchronously,
+          // so it is running after this
+          Sys.Init(pak)
+          pleaseWait.style.display = "none"
+
+          // removes the black background color from html and body
+          var rules = document.styleSheets[0].cssRules
+          for (var i = 0; i < rules.length; i++) {
+            if (rules[i].selectorText === "html, body") {
+              rules[i].style.removeProperty("background-color")
+            }
+          }
+        }
+        document.body.appendChild(script)
       }
 
       function downloadSaveGame() {
@@ -341,10 +174,71 @@
 
       window.addEventListener("load", function () {
         if (window.top === window.self) {
-          pleaseWait.style.display = "none"
           container.style.display = "block"
-          gameLoader.style.display = "block"
-          gameLoader.tabIndex = 1
+
+          var demoRequired = getUrlParameter("demo") !== null
+
+          if (demoRequired) {
+            demoLoader.style.display = "block"
+            demoLoader.tabIndex = 1
+          } else {
+            fileSelector.style.display = "block"
+            fileSelector.tabIndex = 1
+          }
+
+          demoLoader.addEventListener("click", function () {
+            container.style.display = "none"
+
+            // no fetch here because the entire project
+            // is compatible with pre 2015 environments.
+            var xhr = new XMLHttpRequest()
+            xhr.open("GET", "DEMO.pak", true)
+            xhr.responseType = "arraybuffer"
+            xhr.addEventListener("readystatechange", function () {
+              if (xhr.readyState === 4 && xhr.status === 200) {
+                startQuake(xhr.response)
+              }
+            })
+
+            xhr.send(null)
+          })
+
+          fileSelector.addEventListener("click", function () {
+            demoLoader.blur()
+            fileSelector.blur()
+            pakFileInput.click()
+          })
+
+          pakFileInput.addEventListener("change", function (event) {
+            var validExtensions = [".pak"]
+            var fileExtension = event.target.files[0].name.toLowerCase()
+            var isValid = false
+
+            for (var i = 0; i < validExtensions.length; i++) {
+              if (
+                fileExtension.slice(-validExtensions[i].length) ===
+                validExtensions[i]
+              ) {
+                isValid = true
+                break
+              }
+            }
+
+            if (!isValid) {
+              pakFileInput.value = null
+              return
+            }
+
+            container.style.display = "none"
+
+            var filereader = new FileReader()
+            filereader.addEventListener("load", function () {
+              pakFileInput.value = null
+              startQuake(filereader.result)
+            })
+
+            filereader.readAsArrayBuffer(event.target.files[0])
+          })
 
           document.addEventListener("keydown", function (event) {
             var KEY_CTRL = event.ctrlKey || event.metaKey
@@ -355,11 +249,6 @@
               event.stopPropagation()
               downloadSaveGame()
             }
-          })
-
-          gameLoader.addEventListener("click", function () {
-            gameLoader.blur()
-            runQuake()
           })
         }
       })

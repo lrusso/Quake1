@@ -2453,13 +2453,6 @@ COM.InitArgv = function (argv) {
 }
 
 COM.Init = function () {
-  if (
-    document.location.protocol !== "http:" &&
-    document.location.protocol !== "https:"
-  ) {
-    Sys.Error("Protocol is " + document.location.protocol + ", not http: or https:")
-  }
-
   var swaptest = new ArrayBuffer(2)
   var swaptestview = new Uint8Array(swaptest)
   swaptestview[0] = 1
@@ -4673,14 +4666,6 @@ Host.Init = function () {
   Cmd.text = "exec quake.rc\n" + Cmd.text
   Host.initialized = true
   Sys.Print("========Quake Initialized=========\n")
-  try {
-    if (saveGameToUpload != null) {
-      var name = COM.DefaultExtension("s0", ".sav")
-      COM.WriteTextFile(name, saveGameToUpload)
-    }
-  } catch (err) {
-    // no savegame to upload
-  }
 }
 
 Host.Shutdown = function () {
