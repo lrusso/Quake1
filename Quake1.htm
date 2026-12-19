@@ -175,6 +175,15 @@
         }
       }
 
+      function loadSaveGame() {
+        try {
+          // the same as "Load game" in the menu, the user picks a .sav file
+          M.Menu_Load_f()
+        } catch (err) {
+          //
+        }
+      }
+
       // the volume before muting, so the sound comes back at the same level
       var unmutedVolume = 0.7
 
@@ -262,12 +271,19 @@
           document.addEventListener("keydown", function (event) {
             var KEY_CTRL = event.ctrlKey || event.metaKey
             var KEY_1 = event.code === "Digit1"
+            var KEY_2 = event.code === "Digit2"
             var KEY_3 = event.code === "Digit3"
 
             if (KEY_CTRL && KEY_1) {
               event.preventDefault()
               event.stopPropagation()
               downloadSaveGame()
+            }
+
+            if (KEY_CTRL && KEY_2) {
+              event.preventDefault()
+              event.stopPropagation()
+              loadSaveGame()
             }
 
             if (KEY_CTRL && KEY_3) {
