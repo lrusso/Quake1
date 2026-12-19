@@ -6775,7 +6775,7 @@ M.Menu_Save_f = function () {
       link.style.display = "none"
       document.body.appendChild(link)
       link.href = URL.createObjectURL(new Blob([rawReading], { type: "text/plain" }))
-      link.download = "s0.sav"
+      link.download = "Quake.sav"
       link.click()
       link.remove()
     }
